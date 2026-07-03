@@ -32,13 +32,26 @@ document.addEventListener("DOMContentLoaded", function() {
     iniciarEnlacesNavegacion();
     if (redirigirSiYaLogueado()) return;
 
-    document.body.addEventListener("click", function(event) {
+//nuevo comit (fabri)
+    /*document.body.addEventListener("click", function(event) {
         const btnApuesta = event.target.closest("[data-apuesta]");
         if (btnApuesta && btnApuesta.dataset.apuesta) {
             event.preventDefault();
             verApuesta(btnApuesta.dataset.apuesta);
         }
-    });
+    });*/
+    //el código que sigue es el que se encarga de manejar los eventos de click en los botones de apuesta y redirigir a la página correspondiente.
+    document.body.addEventListener("click", function(event) {
+    const btnApuesta = event.target.closest("[data-apuesta]");
+    // No redirigir si es un botón del panel de administración
+    if (btnApuesta && btnApuesta.dataset.adminAction) {
+        return;
+    }
+    if (btnApuesta && btnApuesta.dataset.apuesta) {
+        event.preventDefault();
+        verApuesta(btnApuesta.dataset.apuesta);
+    }
+});
 
     const pagina = window.location.pathname.toLowerCase();
 
