@@ -24,7 +24,6 @@ async function apostar(req, res) {
         }
 
         await pronosticoModel.apostar(apuesta, ocurrencia, persona, monto);
-        await pronosticoModel.actualizarDividendo();
 
         res.status(201).json({ mensaje: "Apuesta realizada correctamente" });
 

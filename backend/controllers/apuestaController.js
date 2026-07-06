@@ -1,7 +1,7 @@
 /*
  * apuestaController.js — CRUD de apuestas (capa HTTP)
- * Recibe requests, llama apuestaModel/pronosticoModel y responde JSON.
- * El frontend normalmente NO usa estos GET; lee datos.json.
+ * Recibe requests, llama apuestaModel/pronosticoModel y responde al cliente.
+ * El frontend lee listas y detalles vía GET /api/datos (consulta SQLite en tiempo real).
  */
 
 const apuestaModel = require("../models/apuestaModel");
@@ -30,15 +30,15 @@ async function obtenerCerradas(req, res) {
 /** Detalle completo: apuesta + pronósticos con SUM + filas Apuestas_personas */
 async function obtenerPorApuesta(req, res) {
     try {
-        const numeroApuesta = req.params.apuesta;
-        const apuesta = await apuestaModel.obtenerPorApuesta(numeroApuesta);
-        if (!apuesta) {
+        const apuesta = Number(req.params.apuesta);
+        const filaApuesta = await apuestaModel.obtenerPorApuesta(apuesta);
+        if (!filaApuesta) {
             return res.status(404).json({ error: "Apuesta no encontrada" });
         }
-        const pronosticos = await pronosticoModel.obtenerPorApuesta(numeroApuesta);
-        const apuestasPersonas = await apuestaModel.obtenerApuestasPersonas(numeroApuesta);
-        const pozoBruto = calcularPozoBruto(db, Number(numeroApuesta));
-        res.json({ ...apuesta, pozoBruto, pronosticos, apuestasPersonas });
+        const pronosticos = await pronosticoModel.obtenerPorApuesta(apuesta);
+        const apuestasPersonas = await apuestaModel.obtenerApuestasPersonas(apuesta);
+        const pozoBruto = calcularPozoBruto(db, apuesta);
+        res.json({ ...filaApuesta, pozoBruto, pronosticos, apuestasPersonas });
     } catch (error) {
         res.status(500).json({ error: "Error en el servidor" });
     }
@@ -49,14 +49,14 @@ async function crear(req, res) {
     try {
         const { titulo, fechaEvento, fechaLimite, pronosticos } = req.body;
 
-        if (!titulo || !fechaEvento || !fechaLimite || pronosticos.length < 2) {
-            return res.status(400).json({ error: "Datos incompletos" });
+        if (!titulo || !fechaEvento || !fechaLimite || pronosticos.length !== 2) {
+            return res.status(400).json({ error: "Debés cargar exactamente 2 pronósticos" });
         }
 
-        const numeroApuesta = await apuestaModel.crear({ titulo, fechaEvento, fechaLimite });
+        const apuesta = await apuestaModel.crear({ titulo, fechaEvento, fechaLimite });
 
         for (const descripcion of pronosticos) {
-            await pronosticoModel.crear({ apuesta: numeroApuesta, descripcion });
+            await pronosticoModel.crear({ apuesta, descripcion });
         }
 
         res.status(201).json({ mensaje: "Apuesta creada correctamente" });

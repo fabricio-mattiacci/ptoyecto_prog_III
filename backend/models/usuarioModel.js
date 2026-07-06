@@ -4,7 +4,7 @@
  */
 
 const { db } = require("../config/db");
-const { sincronizarJson } = require("../utils/exportarDatos");
+const { marcarDatosModificados } = require("../utils/obtenerDatos");
 
 const SELECT_PERSONA = `
     SELECT
@@ -35,7 +35,7 @@ async function crear(usuario) {
         INSERT INTO personas (nombre, apellido, mail, clave, fecha_nacimiento, dni, telefono, estado)
         VALUES (?, ?, ?, ?, ?, ?, ?, 'ACT')
     `).run(nombre, apellido, email, password, fechaNacimiento, dni || null, telefono || null);
-    sincronizarJson();
+    marcarDatosModificados();
 }
 
 module.exports = { obtenerTodos, obtenerPorEmail, crear };

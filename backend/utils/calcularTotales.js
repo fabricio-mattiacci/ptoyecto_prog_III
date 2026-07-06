@@ -5,54 +5,56 @@
  * - Pozo bruto de una apuesta (suma de todos los importes).
  * - Total apostado por cada ocurrencia (opción).
  * - Dividendo = pozoNeto / totalApostado en esa opción.
+ *
+ * Parámetro apuesta = valor de la columna apuesta en la base (ej: 1003).
  */
 
 /** Suma todos los importes de Apuestas_personas para una apuesta. */
-function calcularPozoBruto(db, apuestaId) {
+function calcularPozoBruto(db, apuesta) {
     const fila = db.prepare(`
         SELECT IFNULL(SUM(importe), 0) AS total
         FROM Apuestas_personas
         WHERE apuesta = ?
-    `).get(apuestaId);
+    `).get(apuesta);
 
     return fila.total || 0;
 }
 
 /** Pozo bruto menos el % de comisión de la tabla apuestas. */
-function calcularPozoNeto(db, apuestaId) {
-    const apuesta = db.prepare(`
+function calcularPozoNeto(db, apuesta) {
+    const filaApuesta = db.prepare(`
         SELECT comision FROM apuestas WHERE apuesta = ?
-    `).get(apuestaId);
+    `).get(apuesta);
 
-    const pozoBruto = calcularPozoBruto(db, apuestaId);
-    const comision = apuesta ? apuesta.comision : 10;
+    const pozoBruto = calcularPozoBruto(db, apuesta);
+    const comision = filaApuesta ? filaApuesta.comision : 10;
     return pozoBruto - (pozoBruto * comision / 100);
 }
 
 /** Suma importes solo de una ocurrencia (una opción del pronóstico). */
-function sumarImporteOcurrencia(db, apuestaId, ocurrencia) {
+function sumarImporteOcurrencia(db, apuesta, ocurrencia) {
     const fila = db.prepare(`
         SELECT IFNULL(SUM(importe), 0) AS total
         FROM Apuestas_personas
         WHERE apuesta = ? AND ocurrencia = ?
-    `).get(apuestaId, ocurrencia);
+    `).get(apuesta, ocurrencia);
 
     return fila.total || 0;
 }
 
 /** Lista opciones de una apuesta con totalApostado y dividendo calculados. */
-function obtenerPronosticosConTotales(db, apuestaId) {
-    const pozoNeto = calcularPozoNeto(db, apuestaId);
+function obtenerPronosticosConTotales(db, apuesta) {
+    const pozoNeto = calcularPozoNeto(db, apuesta);
 
     const detalles = db.prepare(`
         SELECT apuesta, ocurrencia, descripcion
         FROM Apuestas_detalle
         WHERE apuesta = ?
         ORDER BY ocurrencia
-    `).all(apuestaId);
+    `).all(apuesta);
 
     return detalles.map(function(d) {
-        const totalApostado = sumarImporteOcurrencia(db, apuestaId, d.ocurrencia);
+        const totalApostado = sumarImporteOcurrencia(db, apuesta, d.ocurrencia);
         return {
             ocurrencia: d.ocurrencia,
             apuesta: d.apuesta,

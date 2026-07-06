@@ -1,6 +1,6 @@
 /*
  * apuestaRoutes.js — /api/apuestas
- * GET  vigentes, cerradas, /:apuesta — consultas (el front casi no las usa; lee JSON)
+ * GET  vigentes, cerradas, /:apuesta — consultas (el front usa /api/datos para listas)
  * POST / — crear apuesta (solo admin, header rol: admin)
  * PUT  /:apuesta/destacar | quitar-destacada | cerrar — acciones admin
  */

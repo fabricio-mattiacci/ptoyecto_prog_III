@@ -4,7 +4,7 @@
  * Arranca Express en el puerto 3000.
  * - Monta las rutas /api/* (usuarios, apuestas, pronósticos, datos).
  * - Sirve el frontend estático desde la carpeta frontend/.
- * - Al iniciar, db.js ya creó SQLite y exportó datos.json.
+ * - Al iniciar, db.js ya creó SQLite con el schema y datos de prueba.
  */
 
 const express = require("express");
@@ -24,7 +24,7 @@ const PORT = 3000;
 
 // Permite que el frontend (mismo u otro origen) llame a la API
 app.use(cors());
-// Parsea body JSON en POST/PUT
+// Parsea el body de POST/PUT
 app.use(express.json());
 
 // Log en consola de cada request (útil para depurar)
@@ -42,7 +42,7 @@ app.use("/api/datos", datosRoutes);       // El frontend lee TODO desde acá
 // ─── Frontend HTML/CSS/JS ───
 app.use(express.static(path.join(__dirname, "..", "frontend")));
 
-// Si no matcheó ruta ni archivo estático → 404 JSON
+// Si no matcheó ruta ni archivo estático → 404
 app.use(rutaNoEncontrada);
 app.use(manejarErrores);
 

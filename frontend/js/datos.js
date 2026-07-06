@@ -1,16 +1,15 @@
 /*
- * datos.js — CAPA DE LECTURA (solo lee datos.json)
- * ───────────────────────────────────────────────
- * El frontend NO consulta listas por API GET de apuestas/usuarios.
- * Todo se lee desde GET /api/datos → backend/data/datos.json
+ * datos.js — CAPA DE LECTURA (consulta la API /api/datos)
+ * ───────────────────────────────────────────────────────
+ * El frontend NO consulta listas por rutas GET separadas de apuestas/usuarios.
+ * Todo se lee desde GET /api/datos → el backend consulta SQLite en tiempo real.
  *
- * Ese JSON se sincroniza con SQLite cada vez que hay un cambio (apostar, crear, cerrar).
- * Los pozos y dividendos ya vienen calculados con SUM en el servidor.
+ * Los pozos y dividendos vienen calculados con SUM en el servidor.
  */
 
 const DATOS_API = "http://localhost:3000/api/datos";
 
-// Caché en memoria para no pedir el JSON en cada función
+// Caché en memoria para no pedir la API en cada función
 let cacheDatos = null;
 let ultimaActualizacion = null;
 
@@ -30,14 +29,14 @@ function apuestaVencidaPorFecha(fechaCierre) {
 }
 
 /** Convierte estado de la DB (ACT/FIN) + fecha → 'vigente' o 'cerrada' para la UI. */
-function estadoApuestaDesdeJson(apuesta) {
+function estadoApuesta(apuesta) {
     if (apuesta.estado === "FIN") return "cerrada";
     if (apuesta.estado === "ACT" && apuestaVencidaPorFecha(apuesta.fecha_cierre)) return "cerrada";
     if (apuesta.estado === "ACT") return "vigente";
     return apuesta.estado;
 }
 
-/** Mapea una fila de `apuestas` del JSON a nombres amigables para main.js. */
+/** Mapea una fila de `apuestas` de la API a nombres amigables para main.js. */
 function mapApuesta(apuesta) {
     return {
         apuesta: apuesta.apuesta,
@@ -47,17 +46,17 @@ function mapApuesta(apuesta) {
         prioridad: apuesta.prioridad,
         comision: apuesta.comision,
         estadoDb: apuesta.estado,
-        estado: estadoApuestaDesdeJson(apuesta),
+        estado: estadoApuesta(apuesta),
         destacada: apuesta.prioridad > 0
     };
 }
 
-/* ─── ARMAR OBJETOS DESDE EL JSON ─── */
+/* ─── ARMAR OBJETOS DESDE LA RESPUESTA DE LA API ─── */
 
-/** Opciones de una apuesta: descripción, total apostado y dividendo (ya vienen del export). */
-function obtenerPronosticosDesdeJson(datos, numeroApuesta) {
+/** Opciones de una apuesta: descripción, total apostado y dividendo. */
+function armarPronosticos(datos, apuesta) {
     return datos.Apuestas_detalle
-        .filter(function(d) { return d.apuesta === numeroApuesta; })
+        .filter(function(d) { return d.apuesta === apuesta; })
         .sort(function(a, b) { return a.ocurrencia - b.ocurrencia; })
         .map(function(d) {
             return {
@@ -70,10 +69,10 @@ function obtenerPronosticosDesdeJson(datos, numeroApuesta) {
         });
 }
 
-/** Apuestas de personas en una apuesta: combina JSON de tablas sin JOIN (en JS). */
-function obtenerApuestasPersonasDesdeJson(datos, numeroApuesta) {
+/** Apuestas de personas en una apuesta: combina tablas sin JOIN (en JS). */
+function armarApuestasPersonas(datos, apuesta) {
     return datos.Apuestas_personas
-        .filter(function(ap) { return ap.apuesta === numeroApuesta; })
+        .filter(function(ap) { return ap.apuesta === apuesta; })
         .map(function(ap) {
             const persona = datos.personas.find(function(p) { return p.persona === ap.persona; });
             const detalle = datos.Apuestas_detalle.find(function(d) {
@@ -96,17 +95,17 @@ function obtenerApuestasPersonasDesdeJson(datos, numeroApuesta) {
 }
 
 /** Apuesta completa para apuesta.html: cabecera + pronósticos + quién apostó. */
-function obtenerApuestaDetalleDesdeJson(datos, numeroApuesta) {
-    const codigoApuesta = Number(numeroApuesta);
+function armarApuestaDetalle(datos, apuesta) {
+    const codigoApuesta = Number(apuesta);
     const raw = datos.apuestas.find(function(a) { return a.apuesta === codigoApuesta; });
     if (!raw) return null;
 
-    const apuesta = mapApuesta(raw);
-    const pronosticos = obtenerPronosticosDesdeJson(datos, codigoApuesta);
-    const apuestasPersonas = obtenerApuestasPersonasDesdeJson(datos, codigoApuesta);
+    const filaApuesta = mapApuesta(raw);
+    const pronosticos = armarPronosticos(datos, codigoApuesta);
+    const apuestasPersonas = armarApuestasPersonas(datos, codigoApuesta);
     const pozoBruto = raw.pozoBruto || 0;
 
-    return Object.assign({}, apuesta, {
+    return Object.assign({}, filaApuesta, {
         pozoBruto: pozoBruto,
         pronosticos: pronosticos,
         apuestasPersonas: apuestasPersonas
@@ -114,7 +113,7 @@ function obtenerApuestaDetalleDesdeJson(datos, numeroApuesta) {
 }
 
 /** Lista usuarios para login (compara clave en main.js) y tabla admin. */
-function obtenerUsuariosDesdeJson(datos) {
+function armarUsuarios(datos) {
     return datos.personas.map(function(p) {
         return {
             persona: p.persona,
@@ -131,7 +130,7 @@ function obtenerUsuariosDesdeJson(datos) {
 }
 
 /** Apuestas ACT con fecha de cierre >= hoy. */
-function obtenerApuestasVigentesDesdeJson(datos) {
+function filtrarApuestasVigentes(datos) {
     return datos.apuestas
         .filter(function(a) {
             return a.estado === "ACT" && !apuestaVencidaPorFecha(a.fecha_cierre);
@@ -143,7 +142,7 @@ function obtenerApuestasVigentesDesdeJson(datos) {
 }
 
 /** Apuestas FIN o ACT pero con fecha de cierre ya pasada. */
-function obtenerApuestasCerradasDesdeJson(datos) {
+function filtrarApuestasCerradas(datos) {
     return datos.apuestas
         .filter(function(a) {
             return a.estado === "FIN" || (a.estado === "ACT" && apuestaVencidaPorFecha(a.fecha_cierre));
@@ -156,11 +155,11 @@ function obtenerApuestasCerradasDesdeJson(datos) {
 
 /* ─── CARGA Y POLLING ─── */
 
-/** Descarga datos.json del servidor y guarda en caché. */
+/** Descarga datos de la API y guarda en caché. */
 async function cargarDatos() {
     const res = await fetch(`${DATOS_API}?t=${Date.now()}`);
     if (!res.ok) {
-        throw new Error("No se pudo cargar datos.json");
+        throw new Error("No se pudieron cargar los datos");
     }
     const datos = await res.json();
     cacheDatos = datos;
@@ -178,26 +177,26 @@ function getUltimaActualizacion() {
 
 async function obtenerApuestasVigentes() {
     const datos = cacheDatos || await cargarDatos();
-    return obtenerApuestasVigentesDesdeJson(datos);
+    return filtrarApuestasVigentes(datos);
 }
 
 async function obtenerApuestasCerradas() {
     const datos = cacheDatos || await cargarDatos();
-    return obtenerApuestasCerradasDesdeJson(datos);
+    return filtrarApuestasCerradas(datos);
 }
 
-async function obtenerApuestaPorNumero(numeroApuesta) {
+async function obtenerApuestaPorNumero(apuesta) {
     const datos = cacheDatos || await cargarDatos();
-    return obtenerApuestaDetalleDesdeJson(datos, numeroApuesta);
+    return armarApuestaDetalle(datos, apuesta);
 }
 
 async function obtenerUsuarios() {
     const datos = cacheDatos || await cargarDatos();
-    return obtenerUsuariosDesdeJson(datos);
+    return armarUsuarios(datos);
 }
 
 /**
- * Cada X ms vuelve a pedir el JSON; si cambió `actualizado`, ejecuta callback.
+ * Cada X ms vuelve a pedir la API; si cambió `actualizado`, ejecuta callback.
  * Usado en index y admin para ver pozos/dividendos en tiempo casi real.
  */
 function iniciarPollingDatos(callback, intervaloMs) {
@@ -210,7 +209,7 @@ function iniciarPollingDatos(callback, intervaloMs) {
                 await callback();
             }
         } catch (error) {
-            console.error("Error actualizando datos.json:", error);
+            console.error("Error actualizando datos:", error);
         }
     }, cada);
 }

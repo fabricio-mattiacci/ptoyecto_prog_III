@@ -3,7 +3,7 @@
  * ─────────────────────────────────────────────────────────
  * Se carga en todas las páginas después de datos.js.
  *
- * LECTURAS  → funciones de datos.js (desde JSON).
+ * LECTURAS  → funciones de datos.js (desde /api/datos).
  * ESCRITURAS → fetch a /api/... (login, apostar, crear apuesta, cerrar, destacar).
  *
  * Sesión: localStorage.usuarioActual { persona, nombre, email, rol }.
@@ -21,7 +21,7 @@ const API = "http://localhost:3000/api";
 // Usuario logueado (persiste al cerrar el navegador)
 let usuarioActual = JSON.parse(localStorage.getItem("usuarioActual")) || null;
 // Estado del modal de cierre en admin
-let apuestaCerrarNumero = null;
+let apuestaCerrar = null;
 let ocurrenciaGanadoraSeleccionada = null;
 // ID del setInterval de polling (index/admin)
 let pollingDatosId = null;
@@ -170,7 +170,7 @@ function redirigirSiYaLogueado() {
 }
 
 /* ─── INDEX (home) ─── */
-/** Carga JSON, pinta destacada/vigentes/cerradas y activa polling cada 3 s. */
+/** Carga datos de la API, pinta destacada/vigentes/cerradas y activa polling cada 3 s. */
 async function iniciarIndex() {
     await cargarDatos();
     await renderizarIndex();
@@ -322,7 +322,7 @@ function seleccionarPerfilRapido(btn) {
     btn.classList.add("activo");
 }
 
-/** Crea botones de acceso rápido con usuarios del JSON. */
+/** Crea botones de acceso rápido con usuarios de la base. */
 async function cargarPerfilesRapidos() {
     const contenedor = document.getElementById("perfilesBotones");
     const seccion = document.querySelector(".perfiles-rapidos");
@@ -415,54 +415,54 @@ function iniciarLogin() {
 /* ─── DETALLE APUESTA (apuesta.html) ─── */
 /** Carga apuesta por URL; vigente = formulario; cerrada = resultado GAN/PER. */
 async function iniciarApuesta() {
-    const numeroApuesta = obtenerApuestaDesdeUrl();
+    const apuesta = obtenerApuestaDesdeUrl();
 
-    if (!numeroApuesta) {
+    if (!apuesta) {
         mostrarErrorApuestaPagina("No se encontró la apuesta seleccionada.");
         return;
     }
 
-    sessionStorage.setItem("apuestaSeleccionada", String(numeroApuesta));
+    sessionStorage.setItem("apuestaSeleccionada", String(apuesta));
 
     let soloLectura = false;
 
     try {
         await cargarDatos();
-        const apuesta = await obtenerApuestaPorNumero(numeroApuesta);
+        const detalle = await obtenerApuestaPorNumero(apuesta);
 
-        if (!apuesta) {
+        if (!detalle) {
             mostrarErrorApuestaPagina("No se pudo cargar la apuesta.");
             return;
         }
 
-        if (apuesta.estado === "cerrada" || apuestaVencida(apuesta.fechaLimite)) {
+        if (detalle.estado === "cerrada" || apuestaVencida(detalle.fechaLimite)) {
             document.querySelector(".apuesta-form-seccion").innerHTML =
                 "<p class='error-mensaje'>Esta apuesta ya está cerrada o venció el plazo. No se pueden realizar apuestas.</p>";
             soloLectura = true;
         }
 
-        document.getElementById("apuestaTitulo").textContent = apuesta.titulo;
-        const ganador = obtenerGanadorDesdeDetalle(apuesta);
+        document.getElementById("apuestaTitulo").textContent = detalle.titulo;
+        const ganador = obtenerGanadorDesdeDetalle(detalle);
         document.querySelector(".apuesta-datos").innerHTML = `
-            <span>📅 Fecha evento: <strong>${formatearFecha(apuesta.fechaEvento)}</strong></span>
-            <span>⏰ Cierra: <strong>${formatearFecha(apuesta.fechaLimite)}</strong></span>
-            <span>💰 Pozo total: <strong>${formatearMonto(apuesta.pozoBruto)}</strong></span>
+            <span>📅 Fecha evento: <strong>${formatearFecha(detalle.fechaEvento)}</strong></span>
+            <span>⏰ Cierra: <strong>${formatearFecha(detalle.fechaLimite)}</strong></span>
+            <span>💰 Pozo total: <strong>${formatearMonto(detalle.pozoBruto)}</strong></span>
             ${ganador ? `<span>🏆 Ganador: <strong>${ganador.descripcion}</strong></span>` : ""}
         `;
 
         const lista = document.getElementById("pronosticosList");
         lista.innerHTML = "";
 
-        if (apuesta.estado === "cerrada") {
+        if (detalle.estado === "cerrada") {
             const tituloPronosticos = document.querySelector(".pronosticos-seccion h3");
             if (tituloPronosticos) tituloPronosticos.textContent = "Resultado de la apuesta";
-            lista.innerHTML = htmlPronosticos(apuesta.pronosticos, true, ocurrenciaGanadoraDesdeDetalle(apuesta));
+            lista.innerHTML = htmlPronosticos(detalle.pronosticos, true, ocurrenciaGanadoraDesdeDetalle(detalle));
             const resultadoPersonas = document.getElementById("resultadoPersonas");
             if (resultadoPersonas) {
-                resultadoPersonas.innerHTML = htmlApuestasPersonas(apuesta.apuestasPersonas);
+                resultadoPersonas.innerHTML = htmlApuestasPersonas(detalle.apuestasPersonas);
             }
         } else {
-            apuesta.pronosticos.forEach(function(p) {
+            detalle.pronosticos.forEach(function(p) {
                 const div = document.createElement("div");
                 div.classList.add("pronostico-opcion");
                 div.innerHTML = `
@@ -531,7 +531,7 @@ async function iniciarApuesta() {
                     body: JSON.stringify({
                         persona: usuarioActual.persona,
                         ocurrencia: ocurrencia,
-                        apuesta: numeroApuesta,
+                        apuesta: apuesta,
                         monto: monto
                     })
                 });
@@ -546,7 +546,7 @@ async function iniciarApuesta() {
 
                 alert("¡Apuesta realizada con éxito!");
                 await cargarDatos();
-                window.location.href = `apuesta.html?apuesta=${numeroApuesta}`;
+                window.location.href = `apuesta.html?apuesta=${apuesta}`;
 
             } catch (error) {
                 errorDiv.textContent = "Error de conexión con el servidor";
@@ -631,12 +631,12 @@ function manejarAccionAdmin(event) {
     const btn = event.target.closest("[data-admin-action]");
     if (!btn) return;
 
-    const numeroApuesta = btn.dataset.apuesta;
+    const apuesta = btn.dataset.apuesta;
     const accion = btn.dataset.adminAction;
 
-    if (accion === "destacar") destacarApuesta(numeroApuesta);
-    else if (accion === "quitar-destacada") quitarDestacadaApuesta(numeroApuesta);
-    else if (accion === "cerrar") cerrarApuesta(numeroApuesta);
+    if (accion === "destacar") destacarApuesta(apuesta);
+    else if (accion === "quitar-destacada") quitarDestacadaApuesta(apuesta);
+    else if (accion === "cerrar") cerrarApuesta(apuesta);
 }
 
 function iniciarModalCerrarApuesta() {
@@ -657,7 +657,7 @@ function iniciarModalCerrarApuesta() {
 function ocultarModalCerrarApuesta() {
     const modal = document.getElementById("modalCerrarApuesta");
     if (modal) modal.style.display = "none";
-    apuestaCerrarNumero = null;
+    apuestaCerrar = null;
     ocurrenciaGanadoraSeleccionada = null;
 }
 
@@ -671,16 +671,16 @@ function seleccionarOcurrenciaGanadora(ocurrencia, elemento) {
     if (btnConfirmar) btnConfirmar.disabled = false;
 }
 
-async function mostrarModalCerrarApuesta(numeroApuesta) {
+async function mostrarModalCerrarApuesta(apuesta) {
     try {
-        const detalle = await obtenerApuestaPorNumero(numeroApuesta);
+        const detalle = await obtenerApuestaPorNumero(apuesta);
 
         if (!detalle || !detalle.pronosticos || detalle.pronosticos.length === 0) {
             alert("No se pudo cargar los pronósticos de la apuesta");
             return;
         }
 
-        apuestaCerrarNumero = numeroApuesta;
+        apuestaCerrar = apuesta;
         ocurrenciaGanadoraSeleccionada = null;
 
         document.getElementById("modalCerrarTitulo").textContent = detalle.titulo;
@@ -711,13 +711,13 @@ async function mostrarModalCerrarApuesta(numeroApuesta) {
 }
 
 async function confirmarCierreApuesta() {
-    if (!apuestaCerrarNumero || !ocurrenciaGanadoraSeleccionada) {
+    if (!apuestaCerrar || !ocurrenciaGanadoraSeleccionada) {
         alert("Seleccioná la opción ganadora");
         return;
     }
 
     try {
-        const res = await fetch(`${API}/apuestas/${apuestaCerrarNumero}/cerrar`, {
+        const res = await fetch(`${API}/apuestas/${apuestaCerrar}/cerrar`, {
             method: "PUT",
             headers: headersAdmin(),
             body: JSON.stringify({ ocurrenciaGanadora: ocurrenciaGanadoraSeleccionada })
@@ -849,24 +849,6 @@ async function cargarUsuariosAdmin() {
 }
 
 function iniciarCrearApuesta() {
-    const btnAgregarPronostico = document.getElementById("btnAgregarPronostico");
-    if (btnAgregarPronostico) {
-        btnAgregarPronostico.addEventListener("click", function() {
-            const container = document.getElementById("pronosticosContainer");
-            const cantidad = container.querySelectorAll(".pronostico-input").length + 1;
-
-            if (cantidad > 10) {
-                alert("Máximo 10 pronósticos");
-                return;
-            }
-
-            const div = document.createElement("div");
-            div.classList.add("pronostico-input");
-            div.innerHTML = `<input type="text" placeholder="Pronóstico ${cantidad}" class="pronostico-desc">`;
-            container.appendChild(div);
-        });
-    }
-
     const btnCrearApuesta = document.getElementById("btnCrearApuesta");
     if (btnCrearApuesta) {
         btnCrearApuesta.addEventListener("click", async function() {
@@ -877,8 +859,8 @@ function iniciarCrearApuesta() {
                 .map(p => p.value.trim())
                 .filter(p => p !== "");
 
-            if (!titulo || !fechaEvento || !fechaLimite || pronosticos.length < 2) {
-                alert("Completá todos los campos y agregá al menos 2 pronósticos");
+            if (!titulo || !fechaEvento || !fechaLimite || pronosticos.length !== 2) {
+                alert("Completá todos los campos y cargá exactamente 2 pronósticos");
                 return;
             }
 
@@ -907,9 +889,9 @@ function iniciarCrearApuesta() {
     }
 }
 
-async function destacarApuesta(numeroApuesta) {
+async function destacarApuesta(apuesta) {
     try {
-        const res = await fetch(`${API}/apuestas/${numeroApuesta}/destacar`, {
+        const res = await fetch(`${API}/apuestas/${apuesta}/destacar`, {
             method: "PUT",
             headers: headersAdmin()
         });
@@ -928,9 +910,9 @@ async function destacarApuesta(numeroApuesta) {
     }
 }
 
-async function quitarDestacadaApuesta(numeroApuesta) {
+async function quitarDestacadaApuesta(apuesta) {
     try {
-        const res = await fetch(`${API}/apuestas/${numeroApuesta}/quitar-destacada`, {
+        const res = await fetch(`${API}/apuestas/${apuesta}/quitar-destacada`, {
             method: "PUT",
             headers: headersAdmin()
         });
@@ -949,8 +931,8 @@ async function quitarDestacadaApuesta(numeroApuesta) {
     }
 }
 
-async function cerrarApuesta(numeroApuesta) {
-    await mostrarModalCerrarApuesta(numeroApuesta);
+async function cerrarApuesta(apuesta) {
+    await mostrarModalCerrarApuesta(apuesta);
 }
 
 /* ─── TABS Y MODAL ADMIN ─── */
@@ -991,10 +973,10 @@ function headersAuth() {
     };
 }
 
-function verApuesta(numeroApuesta) {
-    if (!numeroApuesta) return;
-    sessionStorage.setItem("apuestaSeleccionada", String(numeroApuesta));
-    window.location.href = `apuesta.html?apuesta=${encodeURIComponent(numeroApuesta)}`;
+function verApuesta(apuesta) {
+    if (!apuesta) return;
+    sessionStorage.setItem("apuestaSeleccionada", String(apuesta));
+    window.location.href = `apuesta.html?apuesta=${encodeURIComponent(apuesta)}`;
 }
 
 function obtenerGanadorDesdeDetalle(detalle) {

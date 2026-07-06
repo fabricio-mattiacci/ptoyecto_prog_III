@@ -1,31 +1,23 @@
 /*
- * exportarDatos.js — SINCRONIZA SQLite → datos.json
- * ─────────────────────────────────────────────────
- * Después de cada INSERT/UPDATE (apostar, crear, cerrar, etc.)
- * los models llaman sincronizarJson().
- *
- * El JSON incluye las 4 tablas + campos calculados:
- * - apuestas: pozoBruto, pozoNeto
- * - Apuestas_detalle: totalApostado, dividendo
- * - actualizado: timestamp para que el frontend detecte cambios
+ * obtenerDatos.js — LEE SQLite y arma el objeto que consume el frontend
+ * ───────────────────────────────────────────────────────────────────
+ * GET /api/datos usa esta función (sin escribir archivos).
+ * marcarDatosModificados() se llama tras cada INSERT/UPDATE para el polling.
  */
 
-const fs = require("fs");
-const path = require("path");
 const {
     calcularPozoBruto,
     calcularPozoNeto,
     sumarImporteOcurrencia
 } = require("./calcularTotales");
 
-const JSON_PATH = path.join(__dirname, "..", "data", "datos.json");
+let ultimaModificacion = new Date().toISOString();
 
-function exportarDatos(db) {
-    const dataDir = path.dirname(JSON_PATH);
-    if (!fs.existsSync(dataDir)) {
-        fs.mkdirSync(dataDir, { recursive: true });
-    }
+function marcarDatosModificados() {
+    ultimaModificacion = new Date().toISOString();
+}
 
+function obtenerDatos(db) {
     const apuestasRaw = db.prepare(`
         SELECT apuesta, evento, fecha_evento, fecha_cierre, prioridad, comision, estado
         FROM apuestas
@@ -55,8 +47,8 @@ function exportarDatos(db) {
         });
     });
 
-    const datos = {
-        actualizado: new Date().toISOString(),
+    return {
+        actualizado: ultimaModificacion,
         personas: db.prepare(`
             SELECT persona, apellido, nombre, dni, fecha_nacimiento, mail, telefono, estado, clave
             FROM personas
@@ -70,13 +62,6 @@ function exportarDatos(db) {
             ORDER BY apuesta, ocurrencia, persona
         `).all()
     };
-
-    fs.writeFileSync(JSON_PATH, JSON.stringify(datos, null, 2), "utf8");
 }
 
-function sincronizarJson() {
-    const { db } = require("../config/db");
-    exportarDatos(db);
-}
-
-module.exports = { exportarDatos, sincronizarJson };
+module.exports = { obtenerDatos, marcarDatosModificados };

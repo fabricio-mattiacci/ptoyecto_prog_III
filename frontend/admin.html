@@ -6,7 +6,7 @@
   4 pestañas (tabs):
   1. Apuestas vigentes — ver, destacar o quitar destacada.
   2. Apuestas cerradas — ver resultado; botón "Definir resultado" si falta GAN/PER.
-  3. Crear apuesta — título, fechas y al menos 2 pronósticos → POST /api/apuestas.
+  3. Crear apuesta — título, fechas y exactamente 2 pronósticos → POST /api/apuestas.
   4. Usuarios — tabla con personas de la base (solo lectura).
 
   Modal al cerrar: el admin elige qué opción ganó → PUT /api/apuestas/:id/cerrar.
@@ -81,19 +81,15 @@
                         </div>
                     </div>
 
-                    <h3 class="form-seccion">Pronósticos</h3>
+                    <h3 class="form-seccion">Pronósticos (exactamente 2)</h3>
                     <div id="pronosticosContainer">
                         <div class="pronostico-input">
-                            <input type="text" placeholder="Pronóstico 1" class="pronostico-desc">
+                            <input type="text" placeholder="Opción 1" class="pronostico-desc">
                         </div>
                         <div class="pronostico-input">
-                            <input type="text" placeholder="Pronóstico 2" class="pronostico-desc">
+                            <input type="text" placeholder="Opción 2" class="pronostico-desc">
                         </div>
                     </div>
-
-                    <button class="btn btn-outline btn-small" id="btnAgregarPronostico">
-                        + Agregar Pronóstico
-                    </button>
 
                     <button class="btn btn-primary btn-full" id="btnCrearApuesta">
                         Crear Apuesta

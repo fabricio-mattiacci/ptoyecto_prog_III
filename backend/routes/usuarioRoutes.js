@@ -1,7 +1,7 @@
 /*
  * usuarioRoutes.js — /api/usuarios
  * POST /login  → valida mail/clave y devuelve datos del usuario
- * GET  /       → lista todos (poco usado; el admin lee del JSON)
+ * GET  /       → lista todos (poco usado; el admin lee de /api/datos)
  */
 
 const express = require("express");

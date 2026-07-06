@@ -6,7 +6,7 @@
  */
 
 const { db } = require("../config/db");
-const { sincronizarJson } = require("../utils/exportarDatos");
+const { marcarDatosModificados } = require("../utils/obtenerDatos");
 
 const SELECT_APUESTA = `
     SELECT
@@ -51,13 +51,13 @@ async function obtenerPorApuesta(apuesta) {
     return db.prepare(`${SELECT_APUESTA} WHERE apuesta = ?`).get(apuesta);
 }
 
-async function crear(apuesta) {
-    const { titulo, fechaEvento, fechaLimite } = apuesta;
+async function crear(datosNuevaApuesta) {
+    const { titulo, fechaEvento, fechaLimite } = datosNuevaApuesta;
     const resultado = db.prepare(`
         INSERT INTO apuestas (evento, fecha_evento, fecha_cierre, estado, comision)
         VALUES (?, ?, ?, 'ACT', 10)
     `).run(titulo, fechaEvento, fechaLimite);
-    sincronizarJson();
+    marcarDatosModificados();
     return resultado.lastInsertRowid;
 }
 
@@ -70,12 +70,12 @@ async function obtenerDestacadaVigente() {
 }
 
 /** Solo una apuesta destacada a la vez entre las vigentes */
-async function destacar(id) {
+async function destacar(apuesta) {
     const otraDestacada = db.prepare(`
         SELECT apuesta FROM apuestas
         WHERE ${FILTRO_VIGENTE} AND prioridad > 0 AND apuesta != ?
         LIMIT 1
-    `).get(id);
+    `).get(apuesta);
 
     if (otraDestacada) {
         const error = new Error("Ya hay una apuesta destacada. Quitá la destacada actual primero.");
@@ -85,23 +85,23 @@ async function destacar(id) {
 
     db.prepare(`
         UPDATE apuestas SET prioridad = 1 WHERE apuesta = ?
-    `).run(id);
-    sincronizarJson();
+    `).run(apuesta);
+    marcarDatosModificados();
 }
 
-async function quitarDestacada(id) {
+async function quitarDestacada(apuesta) {
     db.prepare(`
         UPDATE apuestas SET prioridad = 0 WHERE apuesta = ?
-    `).run(id);
-    sincronizarJson();
+    `).run(apuesta);
+    marcarDatosModificados();
 }
 
 /** Admin define ganador: FIN + resultado GAN en ganadores, PER en el resto */
-async function cerrar(id, ocurrenciaGanadora) {
+async function cerrar(apuesta, ocurrenciaGanadora) {
     const detalle = db.prepare(`
         SELECT ocurrencia FROM Apuestas_detalle
         WHERE apuesta = ? AND ocurrencia = ?
-    `).get(id, ocurrenciaGanadora);
+    `).get(apuesta, ocurrenciaGanadora);
 
     if (!detalle) {
         const error = new Error("La ocurrencia ganadora no existe en esta apuesta");
@@ -109,25 +109,25 @@ async function cerrar(id, ocurrenciaGanadora) {
         throw error;
     }
 
-    db.prepare(`UPDATE apuestas SET estado = 'FIN' WHERE apuesta = ?`).run(id);
+    db.prepare(`UPDATE apuestas SET estado = 'FIN' WHERE apuesta = ?`).run(apuesta);
 
     db.prepare(`
         UPDATE Apuestas_personas
         SET resultado = CASE WHEN ocurrencia = ? THEN 'GAN' ELSE 'PER' END
         WHERE apuesta = ?
-    `).run(ocurrenciaGanadora, id);
+    `).run(ocurrenciaGanadora, apuesta);
 
-    sincronizarJson();
+    marcarDatosModificados();
 }
 
 /** Filas de quién apostó; enriquece con nombre y descripción sin JOIN */
-async function obtenerApuestasPersonas(id) {
+async function obtenerApuestasPersonas(apuesta) {
     const filas = db.prepare(`
         SELECT ocurrencia, persona, importe, fecha, resultado
         FROM Apuestas_personas
         WHERE apuesta = ?
         ORDER BY fecha DESC
-    `).all(id);
+    `).all(apuesta);
 
     const buscarPersona = db.prepare(`
         SELECT nombre, apellido, mail
@@ -143,7 +143,7 @@ async function obtenerApuestasPersonas(id) {
 
     return filas.map(function(ap) {
         const persona = buscarPersona.get(ap.persona);
-        const detalle = buscarDetalle.get(id, ap.ocurrencia);
+        const detalle = buscarDetalle.get(apuesta, ap.ocurrencia);
 
         return {
             ocurrencia: ap.ocurrencia,

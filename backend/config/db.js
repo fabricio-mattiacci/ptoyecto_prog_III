@@ -5,7 +5,6 @@
  * 1. Abre (o crea) backend/data/sistema_apuestas.db
  * 2. Ejecuta sql/sqlite_schema.sql (CREATE TABLE IF NOT EXISTS)
  * 3. Si no hay personas, ejecuta sql/sqlite_seed.sql (datos de prueba)
- * 4. Exporta datos.json por primera vez
  *
  * Exporta: { db, conectar } — el resto del backend usa db.prepare(...)
  */
@@ -13,7 +12,6 @@
 const Database = require("better-sqlite3");
 const fs = require("fs");
 const path = require("path");
-const { exportarDatos } = require("../utils/exportarDatos");
 
 const DB_PATH = path.join(__dirname, "..", "data", "sistema_apuestas.db");
 const SQL_DIR = path.join(__dirname, "..", "..", "sql");
@@ -43,7 +41,6 @@ function inicializarBase() {
 }
 
 const db = inicializarBase();
-exportarDatos(db);
 
 function conectar() {
     console.log("Conectado a SQLite:", DB_PATH);
